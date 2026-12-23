@@ -170,6 +170,20 @@ async def update_user_role(user_id: UUID, payload: RoleUpdate, db: DbSession) ->
     if existing_q.scalar_one_or_none():
         return {"id": str(user_id), "role": payload.role, "status": "already_assigned"}
 
+    if new_role == UserRole.TEACHER:
+        student_profile = (await db.execute(
+            select(StudentProfile).where(StudentProfile.user_id == user_id)
+        )).scalar_one_or_none()
+        teacher_profile = (await db.execute(
+            select(TeacherProfile).where(TeacherProfile.user_id == user_id)
+        )).scalar_one_or_none()
+        if not teacher_profile:
+            if not student_profile:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Assign this user to a school before granting teacher access",
+                )
+            db.add(TeacherProfile(user_id=user_id, school_id=student_profile.school_id, metadata_={}))
     db.add(UserRoleAssignment(user_id=user_id, role=new_role))
     await db.commit()
     return {"id": str(user_id), "role": payload.role, "status": "assigned"}
@@ -219,6 +233,7 @@ async def list_institutions(db: DbSession) -> list[dict]:
             "id": str(school.id),
             "name": school.name,
             "slug": school.slug,
+            "open_student_registration": bool((school.settings or {}).get("open_student_registration", False)),
             "location": f"{school.country_code or 'N/A'}",
             "timezone": school.timezone,
             "students": student_count,
@@ -236,6 +251,7 @@ class InstitutionCreate(BaseModel):
     slug: str = Field(min_length=2, max_length=120)
     country_code: str | None = Field(default=None, max_length=2)
     timezone: str = Field(default="UTC", max_length=64)
+    open_student_registration: bool = False
 
 
 @router.post(
@@ -254,6 +270,7 @@ async def create_institution(payload: InstitutionCreate, db: DbSession) -> dict:
         slug=payload.slug,
         country_code=payload.country_code,
         timezone=payload.timezone,
+        settings={"open_student_registration": payload.open_student_registration},
     )
     db.add(school)
     await db.commit()
@@ -262,6 +279,7 @@ async def create_institution(payload: InstitutionCreate, db: DbSession) -> dict:
         "id": str(school.id),
         "name": school.name,
         "slug": school.slug,
+        "open_student_registration": bool((school.settings or {}).get("open_student_registration", False)),
         "status": "created",
     }
 
@@ -347,3 +365,21 @@ async def system_health(db: DbSession) -> dict:
         ],
         "overall": "healthy" if db_healthy else "degraded",
     }
+
+
+class SchoolRegistrationSetting(BaseModel):
+    open_student_registration: bool
+
+
+@router.patch(
+    "/institutions/{school_id}/registration",
+    dependencies=[Depends(require_roles(UserRole.ADMIN))],
+)
+async def update_school_registration(school_id: UUID, payload: SchoolRegistrationSetting, db: DbSession) -> dict:
+    """Allow self-service student registration only when a platform admin opts in."""
+    school = await db.get(School, school_id)
+    if not school:
+        raise HTTPException(status_code=404, detail="School not found")
+    school.settings = {**(school.settings or {}), "open_student_registration": payload.open_student_registration}
+    await db.commit()
+    return {"id": str(school.id), "open_student_registration": payload.open_student_registration}

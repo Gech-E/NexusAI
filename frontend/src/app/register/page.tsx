@@ -15,7 +15,7 @@ export default function RegisterPage() {
     lastName: '',
     email: '',
     password: '',
-    role: 'student',
+    schoolSlug: '',
   });
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -33,8 +33,7 @@ export default function RegisterPage() {
         email: formData.email,
         password: formData.password,
         full_name: `${formData.firstName} ${formData.lastName}`,
-        role: formData.role,
-        school_slug: 'demo-school'
+        school_slug: formData.schoolSlug.trim().toLowerCase()
       };
 
       const { access_token, refresh_token } = await apiPost<{ access_token: string; refresh_token: string }>(
@@ -141,17 +140,26 @@ export default function RegisterPage() {
             </div>
 
             <div>
-              <label htmlFor="reg-role" className="block text-sm font-medium text-slate-300 mb-2">Role</label>
-              <select
-                id="reg-role"
-                value={formData.role}
-                onChange={(e) => setFormData({...formData, role: e.target.value})}
-                className="w-full bg-slate-900/50 border border-slate-700 rounded-xl px-4 py-3 text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent transition-all appearance-none"
-              >
-                <option value="student">Student</option>
-                <option value="teacher">Teacher</option>
-              </select>
+              <label htmlFor="reg-school" className="block text-sm font-medium text-slate-300 mb-2">Your school</label>
+              <input
+                id="reg-school"
+                name="schoolSlug"
+                type="text"
+                value={formData.schoolSlug}
+                onChange={e => setFormData({ ...formData, schoolSlug: e.target.value })}
+                className="w-full bg-slate-900/50 border border-slate-700 rounded-xl px-4 py-3 text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent transition-all"
+                placeholder="Enter your school's code"
+                autoCapitalize="none"
+                autoComplete="off"
+                spellCheck={false}
+                maxLength={120}
+                required
+              />
+              <p className="text-slate-400 text-xs mt-2">
+                Enter the school code provided by your administrator (for example, <span className="font-mono">green-valley-school</span>). The school must allow student registration. Ask your administrator for its code.
+              </p>
             </div>
+            <p className="text-sm text-slate-400">New accounts start as students. Teachers can request access from their school administrator.</p>
 
             <div>
               <label htmlFor="reg-password" className="block text-sm font-medium text-slate-300 mb-2">Password</label>
